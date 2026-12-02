@@ -197,11 +197,37 @@ async function init(){
 
 // =========================================================
 // HOME SEARCH eken awama (index.html#ep=03):
-// Ara episode eke video popup eka KELINMA auto open wenawa.
-// (Episode eka lock nam popup eka open wenne na, card eka vitharak
-// highlight wenawa.) Popup eka minimize / close karama page eke
-// anith episodes okkoma pennanawa.
+// Search karapu episode eka highlight wela, bounce animation ekak
+// ekka pennanawa. Popup auto-open wenne NA. Anith episodes
+// okkoma ehema ma pennanawa.
 // =========================================================
+(function addBounceStyle(){
+  const st = document.createElement('style');
+  st.textContent = `
+    @keyframes epBounce{
+      0%,100%{ transform:translateY(0) scale(1); }
+      20%{ transform:translateY(-22px) scale(1.04); }
+      40%{ transform:translateY(0) scale(1); }
+      60%{ transform:translateY(-12px) scale(1.02); }
+      80%{ transform:translateY(0) scale(1); }
+    }
+    @keyframes epGlow{
+      0%,100%{ box-shadow:0 0 0 2px #e6231e, 0 0 18px 2px rgba(230,35,30,.55); }
+      50%{ box-shadow:0 0 0 3px #ff2e28, 0 0 42px 8px rgba(230,35,30,.85); }
+    }
+    .card.search-hit{
+      position:relative; z-index:5; border-radius:14px;
+      animation:epBounce 1.1s ease-in-out 3, epGlow 1.1s ease-in-out infinite !important;
+    }
+    .card.search-hit::after{
+      content:"🔎 Search Match"; position:absolute; top:-12px; right:12px; z-index:6;
+      background:#e6231e; color:#fff; font-size:11px; font-weight:700; letter-spacing:.03em;
+      padding:4px 10px; border-radius:6px; font-family:monospace;
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
 function jumpToEpisodeFromHash(){
   const match = window.location.hash.match(/ep=(\d+)/);
   if (!match) return;
@@ -210,17 +236,16 @@ function jumpToEpisodeFromHash(){
   const targetCard = document.getElementById('ep-' + epNum);
   if (!targetCard) return;
 
-  // card eka scroll + highlight (popup eka wahuwama pennanna)
-  targetCard.scrollIntoView({ behavior: 'auto', block: 'center' });
-  targetCard.classList.add('highlight');
-  setTimeout(() => targetCard.classList.remove('highlight'), 3800);
+  // card eka madata scroll karala, bounce + glow start karanawa
+  setTimeout(() => {
+    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => targetCard.classList.add('search-hit'), 450);
+  }, 250);
 
-  // unlocked nam video popup eka auto open
-  const isLocked = targetCard.classList.contains('locked');
-  const play = episodePlayers[epNum];
-  if (!isLocked && typeof play === 'function') {
-    setTimeout(play, 350);
-  }
+  // seconds 7kin passe highlight eka ain wenawa (ho click kalama)
+  const clear = () => targetCard.classList.remove('search-hit');
+  setTimeout(clear, 7500);
+  targetCard.addEventListener('click', clear, { once: true });
 }
 
 init();
