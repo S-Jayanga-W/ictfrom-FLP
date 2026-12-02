@@ -830,6 +830,7 @@
 </div>
 
 <script>
+  // ---- scroll reveal animation ----
   const revealEls = document.querySelectorAll('.reveal');
   const io = new IntersectionObserver((entries)=>{
     entries.forEach(e=>{
@@ -841,37 +842,10 @@
   }, { threshold:0.15 });
   revealEls.forEach(el=>io.observe(el));
 
-  // ---- simple site search: filters video cards & note rows by title ----
+  // ---- site search ----
+  // Lesson cards / notes hide karanne na. Results pennanne pahala
+  // script eke thiyena dropdown (renderEpisodeResults) eken withrai.
   const searchInput = document.getElementById('siteSearch');
-  const videoCards = Array.from(document.querySelectorAll('.video-card'));
-  const noteRows = Array.from(document.querySelectorAll('.note-row'));
-
-  searchInput.addEventListener('input', ()=>{
-    const q = searchInput.value.trim().toLowerCase();
-
-    videoCards.forEach(card=>{
-      const title = card.querySelector('.video-title')?.textContent.toLowerCase() || '';
-      const topic = card.querySelector('.video-topic')?.textContent.toLowerCase() || '';
-      const tags  = (card.getAttribute('data-tags') || '').toLowerCase();
-      const searchable = title + ' ' + topic + ' ' + tags;
-      const link = card.closest('a');
-      const show = !q || searchable.includes(q);
-      link.style.display = show ? '' : 'none';
-    });
-
-    noteRows.forEach(row=>{
-      const title = row.querySelector('.note-title')?.textContent.toLowerCase() || '';
-      const sub   = row.querySelector('.note-sub')?.textContent.toLowerCase() || '';
-      const searchable = title + ' ' + sub;
-      const link = row.closest('a');
-      const show = !q || searchable.includes(q);
-      link.style.display = show ? '' : 'none';
-    });
-
-    if(q){
-      document.getElementById('videos').scrollIntoView({behavior:'smooth', block:'start'});
-    }
-  });
 </script>
 
 <!-- =========================================================
