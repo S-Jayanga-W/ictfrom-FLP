@@ -1,20 +1,12 @@
-// NOTE ON THUMBNAIL PATHS:
-// Browsers block loading images directly from a local drive path like
-// "D:\folder\image.png" for security reasons. Put your thumbnail images in a
-// folder called "thumbnails" right next to this index.html file, and
-// reference them with a RELATIVE path like "thumbnails/lesson01.png".
+// =========================================================
+// LESSON PAGE SCRIPT  (ALL lessons walatama ekama file eka)
+// Lesson 01, 02, 03, 04, Paper Discussion — hama folder ekema
+// script.js eka methanin wenas karanna epa. Meka copy-paste karanna.
+// Popup eke CSS & HTML eka me file eken ma hadanawa, so
+// style.css ho index.html wenas karanna one na.
 //
-// NOTE ON LOCK/UNLOCK:
-// This file no longer stores YouTube links itself. Whether an episode
-// plays or shows a lock icon depends on window.FLP.getLessonAccess()
-// (see assets/access-control.js), which checks the Firebase Database
-// for what this logged-in student has been unlocked for by an admin.
-//
-// NOTE ON EPISODE DATA:
-// The episode list itself lives in "data.js" (loaded before this file
-// in index.html) as the single source of truth — Home.html's site-wide
-// search reads the SAME data.js file, so editing an episode here means
-// editing it ONLY in data.js. Never re-add episodes below.
+// Episode list eka "data.js" eke thiyenawa (single source of truth).
+// =========================================================
 const LESSON = window.CURRENT_LESSON;
 const episodes = LESSON.episodes;
 const LESSON_ID = LESSON.lessonId;
@@ -24,20 +16,114 @@ const lockIcon = `<svg viewBox="0 0 24 24" fill="white"><path d="M12 17a2 2 0 1 
 
 const grid = document.getElementById('grid');
 
-// Pulls the 11-character video ID out of any common YouTube URL format,
-// or just returns the string as-is if it's already a bare ID.
-// (Kept here too, harmless if unused — extraction now also happens on watch.html)
-function extractYouTubeId(input){
-  if (!input) return null;
-  const match = input.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);
-  if (match) return match[1];
-  if (/^[A-Za-z0-9_-]{11}$/.test(input.trim())) return input.trim();
-  return null;
+// =========================================================
+// VIDEO POPUP PLAYER (CSS + HTML me JS eken ma add wenawa)
+// =========================================================
+(function buildPopup(){
+  const css = document.createElement('style');
+  css.textContent = `
+    .vp-overlay{ position:fixed; inset:0; z-index:9990; display:none; align-items:center; justify-content:center;
+      padding:20px; background:rgba(0,0,0,.82); backdrop-filter:blur(5px); }
+    .vp-overlay.show{ display:flex; }
+    .vp-box{ width:100%; max-width:960px; background:#141414; border:1px solid #e6231e; border-radius:14px;
+      overflow:hidden; box-shadow:0 24px 70px -10px rgba(230,35,30,.4); display:flex; flex-direction:column; }
+    .vp-bar{ display:flex; align-items:center; gap:10px; padding:9px 12px; background:#1b1b1b;
+      border-bottom:1px solid rgba(255,255,255,.09); }
+    .vp-title{ flex:1; min-width:0; color:#f5f5f5; font-size:13.5px; font-weight:600;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .vp-btn{ width:30px; height:30px; border-radius:6px; cursor:pointer; flex-shrink:0;
+      border:1px solid rgba(255,255,255,.15); background:transparent; color:#ddd; font-size:15px; line-height:1; transition:.2s; }
+    .vp-btn:hover{ border-color:#e6231e; color:#e6231e; }
+    .vp-frame-wrap{ position:relative; width:100%; aspect-ratio:16/9; background:#000; }
+    .vp-frame-wrap iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+    /* minimized: kuda player eka bottom-right, page eka use karanna puluwan */
+    .vp-overlay.mini{ inset:auto 18px 18px auto; width:340px; padding:0; background:transparent; backdrop-filter:none; display:flex; }
+    .vp-overlay.mini .vp-box{ max-width:none; }
+    .vp-overlay.mini .vp-bar{ padding:6px 8px; }
+    .vp-overlay.mini .vp-title{ font-size:12px; }
+    .vp-overlay.mini .vp-btn{ width:26px; height:26px; font-size:13px; }
+    @media (max-width:600px){
+      .vp-overlay{ padding:10px; }
+      .vp-overlay.mini{ width:240px; inset:auto 10px 10px auto; }
+    }
+  `;
+  document.head.appendChild(css);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'vp-overlay';
+  wrap.id = 'vpOverlay';
+  wrap.innerHTML = `
+    <div class="vp-box">
+      <div class="vp-bar">
+        <div class="vp-title" id="vpTitle">Now Playing</div>
+        <button type="button" class="vp-btn" id="vpMin" title="Minimize">&#8212;</button>
+        <button type="button" class="vp-btn" id="vpClose" title="Close">&#10005;</button>
+      </div>
+      <div class="vp-frame-wrap" id="vpFrameWrap"></div>
+    </div>`;
+  document.body.appendChild(wrap);
+})();
+
+const vpOverlay   = document.getElementById('vpOverlay');
+const vpTitle     = document.getElementById('vpTitle');
+const vpFrameWrap = document.getElementById('vpFrameWrap');
+const vpMinBtn    = document.getElementById('vpMin');
+const vpCloseBtn  = document.getElementById('vpClose');
+
+// watch.html eke popup eka athule pennanna one nathi kotas hide karanawa
+// (back button, footer wage). Same site nisa meka wada karanawa.
+function tidyEmbeddedPage(frame){
+  try{
+    const doc = frame.contentDocument;
+    if(!doc) return;
+    const st = doc.createElement('style');
+    st.textContent = `
+      footer, .back, .back-btn, .btn-back, #backBtn, #back, a[href*="back"], .noise-layer { display:none !important; }
+      body{ margin:0 !important; }
+    `;
+    doc.head.appendChild(st);
+  }catch(err){ /* iframe eka read karanna bari unoth ignore karanawa */ }
 }
 
+function openPlayer(url, title){
+  vpTitle.textContent = title || 'Now Playing';
+  vpFrameWrap.innerHTML = '';
+  const frame = document.createElement('iframe');
+  frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+  frame.allowFullscreen = true;
+  frame.addEventListener('load', () => tidyEmbeddedPage(frame));
+  frame.src = url;
+  vpFrameWrap.appendChild(frame);
+  vpOverlay.classList.remove('mini');
+  vpMinBtn.innerHTML = '&#8212;';
+  vpMinBtn.title = 'Minimize';
+  vpOverlay.classList.add('show');
+}
+
+function closePlayer(){
+  vpOverlay.classList.remove('show', 'mini');
+  vpFrameWrap.innerHTML = ''; // iframe eka ain karama video eka nawathenawa
+}
+
+function toggleMinimize(){
+  const mini = vpOverlay.classList.toggle('mini');
+  vpMinBtn.innerHTML = mini ? '&#9633;' : '&#8212;';
+  vpMinBtn.title = mini ? 'Expand' : 'Minimize';
+}
+
+vpMinBtn.addEventListener('click', toggleMinimize);
+vpCloseBtn.addEventListener('click', closePlayer);
+vpOverlay.addEventListener('click', (ev)=>{
+  if (ev.target === vpOverlay && !vpOverlay.classList.contains('mini')) toggleMinimize();
+});
+document.addEventListener('keydown', (ev)=>{
+  if (ev.key === 'Escape' && vpOverlay.classList.contains('show')) toggleMinimize();
+});
+
+// =========================================================
+// EPISODE CARDS
+// =========================================================
 async function init(){
-  // Ask the shared access-control module whether THIS logged-in
-  // student has this lesson unlocked (fully, or episode-by-episode).
   const access = await window.FLP.getLessonAccess(LESSON_ID);
 
   episodes.forEach((e, i) => {
@@ -45,7 +131,7 @@ async function init(){
 
     const card = document.createElement('div');
     card.className = 'card' + (unlocked ? '' : ' locked');
-    card.id = 'ep-' + e.ep; // lets Home page search jump straight to this episode via #ep=01 etc.
+    card.id = 'ep-' + e.ep; // Home search eken #ep=01 wage jump wenna
     card.style.animationDelay = (i * 0.08) + 's';
 
     card.innerHTML = `
@@ -66,8 +152,6 @@ async function init(){
     const thumb = card.querySelector('.thumb');
     const btn = card.querySelector('.play-btn');
 
-    // Try to load the thumbnail image. If it fails (missing file), fall back
-    // to the diagonal-stripe placeholder pattern instead of a broken image.
     if (e.thumb) {
       const probe = new Image();
       probe.onload = () => { thumb.style.backgroundImage = `url('${e.thumb}')`; };
@@ -77,23 +161,13 @@ async function init(){
       thumb.classList.add('no-thumb');
     }
 
-    // Click anywhere on the thumbnail (or the play button):
-    //  - if unlocked, send the student to our own watch.html page
-    //    (which embeds the video and re-checks access via Firebase)
-    //  - if locked, tell the student instead of opening anything
-    //
-    // NOTE: navigation now goes through window.FLP_spiderNavigate (defined
-    // in assets/spider-cursor.js) so the click-spider animation actually
-    // gets to play before we jump to watch.html. If that helper isn't
-    // present for some reason, we fall back to navigating immediately.
-    function goToWatchPage(ev){
+    // Click: unlocked nam POPUP eke video eka play wenawa, locked nam alert ekak.
+    function playEpisode(){
       if (!unlocked) {
         alert('🔒 මෙම විඩියෝව තවම Lock වී ඇත.\nUnlock කරගැනීමට admin ව සම්බන්ධ කරගන්න.');
         return;
       }
 
-      // Path from THIS lesson folder back up to the project root, where
-      // watch.html lives (e.g. "All Lessons/Lesson 01 (2028)/" -> "../../").
       const ROOT = (typeof window.SITE_ROOT === 'string') ? window.SITE_ROOT : '../../';
 
       const params = new URLSearchParams({
@@ -101,27 +175,17 @@ async function init(){
         ep: e.ep,
         title: e.title,
         unit: e.unit,
-        // Full absolute path back to THIS exact lesson page (not just the
-        // filename) so the "← Back" button on watch.html always lands
-        // back on this episode list, no matter how deep the folder is.
-        back: window.location.pathname + window.location.hash
+        back: window.location.pathname + window.location.hash,
+        embed: '1'
       });
 
-      const targetUrl = ROOT + 'watch.html?' + params.toString();
-
-      if (typeof window.FLP_spiderNavigate === 'function') {
-        // Let the spider drop, then navigate (handled inside the helper).
-        window.FLP_spiderNavigate(targetUrl, ev);
-      } else {
-        // spider-cursor.js not loaded on this page — just go straight there.
-        window.location.href = targetUrl;
-      }
+      openPlayer(ROOT + 'watch.html?' + params.toString(), 'EP ' + e.ep + ' · ' + e.title);
     }
 
-    thumb.addEventListener('click', goToWatchPage);
+    thumb.addEventListener('click', playEpisode);
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      goToWatchPage(ev);
+      playEpisode();
     });
   });
 
@@ -129,11 +193,7 @@ async function init(){
 }
 
 // =========================================================
-// JUMP TO A SPECIFIC EPISODE WHEN OPENED FROM HOME PAGE SEARCH
-// Home page search links here like:  index.html#ep=03
-// This scrolls to that episode's card, adds a "🔎 Search Match"
-// badge, and dims every OTHER card so the matched one clearly
-// stands out from the rest of the grid.
+// HOME SEARCH eken awama (index.html#ep=03) ewage episode ekata jump wenawa
 // =========================================================
 function jumpToEpisodeFromHash(){
   const match = window.location.hash.match(/ep=(\d+)/);
@@ -145,23 +205,16 @@ function jumpToEpisodeFromHash(){
 
   const allCards = Array.from(document.querySelectorAll('.card'));
 
-  // Wait a moment so the cards' entrance animation has already run.
   setTimeout(() => {
     targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
     targetCard.classList.add('highlight');
+    allCards.forEach(c => { if (c !== targetCard) c.classList.add('dimmed'); });
 
-    // Dim every other card so the matched one pops out visually.
-    allCards.forEach(c => {
-      if (c !== targetCard) c.classList.add('dimmed');
-    });
-
-    // Add a small "found via search" badge on top of the matched card.
     const badge = document.createElement('div');
     badge.className = 'match-badge';
     badge.textContent = '🔎 Search Match';
     targetCard.appendChild(badge);
 
-    // Let the user find it, then fade the whole effect back to normal.
     setTimeout(() => {
       targetCard.classList.remove('highlight');
       allCards.forEach(c => c.classList.remove('dimmed'));
