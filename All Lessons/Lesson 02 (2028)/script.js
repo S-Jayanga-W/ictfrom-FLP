@@ -15,6 +15,7 @@ const playIcon = `<svg viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/
 const lockIcon = `<svg viewBox="0 0 24 24" fill="white"><path d="M12 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm6-9h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zM8.9 6a3.1 3.1 0 0 1 6.2 0v2H8.9V6z"/></svg>`;
 
 const grid = document.getElementById('grid');
+const episodePlayers = {}; // ep number -> play function (search eken auto-open karanna)
 
 // =========================================================
 // VIDEO POPUP PLAYER (CSS + HTML me JS eken ma add wenawa)
@@ -182,6 +183,8 @@ async function init(){
       openPlayer(ROOT + 'watch.html?' + params.toString(), 'EP ' + e.ep + ' · ' + e.title);
     }
 
+    episodePlayers[e.ep] = playEpisode;
+
     thumb.addEventListener('click', playEpisode);
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -193,7 +196,11 @@ async function init(){
 }
 
 // =========================================================
-// HOME SEARCH eken awama (index.html#ep=03) ewage episode ekata jump wenawa
+// HOME SEARCH eken awama (index.html#ep=03):
+// Ara episode eke video popup eka KELINMA auto open wenawa.
+// (Episode eka lock nam popup eka open wenne na, card eka vitharak
+// highlight wenawa.) Popup eka minimize / close karama page eke
+// anith episodes okkoma pennanawa.
 // =========================================================
 function jumpToEpisodeFromHash(){
   const match = window.location.hash.match(/ep=(\d+)/);
@@ -203,25 +210,17 @@ function jumpToEpisodeFromHash(){
   const targetCard = document.getElementById('ep-' + epNum);
   if (!targetCard) return;
 
-  const allCards = Array.from(document.querySelectorAll('.card'));
+  // card eka scroll + highlight (popup eka wahuwama pennanna)
+  targetCard.scrollIntoView({ behavior: 'auto', block: 'center' });
+  targetCard.classList.add('highlight');
+  setTimeout(() => targetCard.classList.remove('highlight'), 3800);
 
-  setTimeout(() => {
-    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    targetCard.classList.add('highlight');
-    allCards.forEach(c => { if (c !== targetCard) c.classList.add('dimmed'); });
-
-    const badge = document.createElement('div');
-    badge.className = 'match-badge';
-    badge.textContent = '🔎 Search Match';
-    targetCard.appendChild(badge);
-
-    setTimeout(() => {
-      targetCard.classList.remove('highlight');
-      allCards.forEach(c => c.classList.remove('dimmed'));
-      badge.classList.add('fade-out');
-      setTimeout(() => badge.remove(), 500);
-    }, 3800);
-  }, 300);
+  // unlocked nam video popup eka auto open
+  const isLocked = targetCard.classList.contains('locked');
+  const play = episodePlayers[epNum];
+  if (!isLocked && typeof play === 'function') {
+    setTimeout(play, 350);
+  }
 }
 
 init();
